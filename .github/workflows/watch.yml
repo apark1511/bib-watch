@@ -1,0 +1,43 @@
+name: Bib watch
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # every 5 minutes (GitHub may run it a few minutes late)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = normal run, test = send a test message, chat-id = find your chat ID"
+        default: check
+        type: choice
+        options: [check, test, chat-id]
+
+permissions:
+  contents: write   # lets the job save state.json so you are not alerted twice
+
+concurrency:
+  group: bib-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the marketplace
+        run: python3 check_bibs.py
+        env:
+          MODE: ${{ github.event.inputs.mode || 'check' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - name: Save state
+        run: |
+          if [ -n "$(git status --porcelain -- state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "Update bib watch state"
+            git pull --rebase --quiet && git push
+          fi
